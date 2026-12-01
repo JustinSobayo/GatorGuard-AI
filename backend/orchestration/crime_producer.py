@@ -9,14 +9,14 @@ from dotenv import load_dotenv
 from kafka import KafkaProducer
 
 try:
-    from backend.s3_utils import download_data
+    from backend.data_sources import load_crime_records, resolve_data_source
 except ImportError:  # pragma: no cover - supports direct execution from backend/
     import sys
 
     BACKEND_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
     if BACKEND_DIR not in sys.path:
         sys.path.insert(0, BACKEND_DIR)
-    from s3_utils import download_data
+    from data_sources import load_crime_records, resolve_data_source  # type: ignore
 
 load_dotenv()
 
@@ -41,12 +41,8 @@ def get_kafka_producer():
 
 
 def fetch_crime_data_from_s3() -> list[dict[str, Any]] | None:
-    try:
-        logger.info(f"Downloading data from S3: {S3_CRIME_DATA_PATH}...")
-        return download_data(S3_CRIME_DATA_PATH)
-    except Exception as e:
-        logger.error(f"Error fetching crime data from S3: {str(e)}")
-        return None
+    """Backward-compatible alias; prefers DATA_SOURCE resolution."""
+    return load_crime_records()
 
 
 def _first(record: dict[str, Any], *keys: str) -> Any:
@@ -217,10 +213,11 @@ def send_to_kafka(producer, records: list[dict[str, Any]]) -> int:
 def run():
     logger.info("Crime Producer initializing...")
     logger.info(f"Target Kafka broker: {KAFKA_BROKER}")
+    logger.info(f"DATA_SOURCE={resolve_data_source()}")
 
     producer = get_kafka_producer()
-    raw_records = fetch_crime_data_from_s3()
-    
+    raw_records = load_crime_records()
+
     if raw_records:
         records = normalize_crime_records(raw_records)
         logger.info(f"Normalized {len(records)}/{len(raw_records)} geocoded crime records for Kafka.")
@@ -228,7 +225,7 @@ def run():
         logger.info(f"Successfully sent {count} records to Kafka.")
     else:
         logger.warning("No records found to process.")
-        
+
     producer.close()
 
 if __name__ == "__main__":

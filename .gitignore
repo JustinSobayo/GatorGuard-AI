@@ -22,3 +22,6 @@ docs/
 
 # Offline evaluation reports
 backend/eval/results/*.json
+
+# Local API/S3 fallback cache (no-AWS ETL)
+data/local/

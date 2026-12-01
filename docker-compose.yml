@@ -132,12 +132,18 @@ services:
       - kafka
     volumes:
       - ./backend:/app/backend
+      - ./data/local:/app/data/local
       - .env:/app/.env
     env_file:
       - .env
     environment:
       - KAFKA_BROKER=kafka:9092
       - PYTHONPATH=/app
+      - DATA_SOURCE=${DATA_SOURCE:-auto}
+      - CRIME_FETCH_LIMIT=${CRIME_FETCH_LIMIT:-}
+      - LOCAL_DATA_DIR=/app/data/local
+      - GAINESVILLE_API_URL=${GAINESVILLE_API_URL:-}
+      - GAINESVILLE_APP_TOKEN=${GAINESVILLE_APP_TOKEN:-}
     # Run once to seed Kafka, then exit
     command: python3 -u /app/backend/orchestration/crime_producer.py
 

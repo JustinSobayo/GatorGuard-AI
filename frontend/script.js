@@ -9,8 +9,8 @@ document.addEventListener('DOMContentLoaded', () => {
     }).setView(GAINESVILLE_CENTER, 13);
 
     L.control.zoom({ position: 'bottomleft' }).addTo(map);
-    L.tileLayer('https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png', {
-        attribution: '&copy; OpenStreetMap contributors &copy; CARTO',
+    L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+        attribution: '&copy; OpenStreetMap contributors',
         maxZoom: 19
     }).addTo(map);
 
@@ -78,7 +78,8 @@ document.addEventListener('DOMContentLoaded', () => {
 
         try {
             const geojson = await fetchJson(`${API_BASE_URL}/crimes/predict?${params.toString()}`);
-            const features = Array.isArray(geojson.features) ? geojson.features : [];
+            const features = (Array.isArray(geojson.features) ? geojson.features : [])
+                .filter((feature) => Number(feature?.properties?.risk_score) > 0);
 
             if (features.length === 0) {
                 setStatus(dom.predictionStatus, 'No prediction zones found.', 'empty');
@@ -86,7 +87,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 return;
             }
 
-            predictionLayer.addData(geojson);
+            predictionLayer.addData({ ...geojson, features });
             updatePredictionStats(features);
             fitLayer(predictionLayer);
             setStatus(dom.predictionStatus, 'Prediction layer loaded.', 'success');

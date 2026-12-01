@@ -97,20 +97,35 @@ def fetch_gainesville_pois() -> list[dict[str, Any]] | None:
         print(f"Error transforming Overpass response: {str(e)}")
         return None
 
+def _persist_poi_records(poi_data: list[dict[str, Any]]) -> None:
+    """Prefer S3 when configured; always keep a local copy for no-S3 ETL."""
+    try:
+        from backend.data_sources import POI_LOCAL_FILENAME, save_local_json
+    except ImportError:  # pragma: no cover
+        from data_sources import POI_LOCAL_FILENAME, save_local_json  # type: ignore
+
+    local_path = save_local_json(poi_data, POI_LOCAL_FILENAME)
+    print(f"Saved local cache: {local_path}")
+
+    data_source = (os.getenv("DATA_SOURCE") or "auto").strip().lower()
+    if data_source in {"api", "local"}:
+        print("Skipping S3 upload (DATA_SOURCE=%s)." % data_source)
+        return
+
+    print("Starting upload to S3 Data Lake...")
+    success = upload_raw_data(poi_data, "gainesville_pois.json")
+    if success:
+        print("--- OSM DATA INGESTION COMPLETE ---")
+        print(f"Fetched {len(poi_data)} points of interest.")
+        print("Next step: load POIs with orchestration.POI_data_ETL.")
+    else:
+        print("Failed to upload POI data to S3; local cache is still available for DATA_SOURCE=local|auto.")
+
+
 if __name__ == "__main__":
-    # 1. Fetch OSM POIs
     poi_data = fetch_gainesville_pois()
-    
+
     if poi_data:
-        # 2. Upload to S3 (different folder than crime data)
-        print("Starting upload to S3 Data Lake...")
-        success = upload_raw_data(poi_data, "gainesville_pois.json")
-        
-        if success:
-            print("--- OSM DATA INGESTION COMPLETE ---")
-            print(f"Fetched {len(poi_data)} points of interest.")
-            print("Next step: Define SQL schema to load both crime and POI data.")
-        else:
-            print("Failed to upload POI data to S3.")
+        _persist_poi_records(poi_data)
     else:
         print("No POI data fetched. Check your network connection.")

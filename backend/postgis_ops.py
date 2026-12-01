@@ -219,7 +219,12 @@ def get_predictions_geojson(
     model_version = model_version or DEFAULT_MODEL_VERSION
 
     risk_rank = {"low": 1, "medium": 2, "high": 3}
-    filters = ["p.prediction_date = %s::date", "p.model_version = %s"]
+    # Zero-score cells are empty signal; never send them to the heatmap.
+    filters = [
+        "p.prediction_date = %s::date",
+        "p.model_version = %s",
+        "p.risk_score > 0",
+    ]
     params: list[Any] = [prediction_date, model_version]
 
     if prediction_window:

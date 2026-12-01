@@ -19,9 +19,9 @@ from dotenv import load_dotenv
 # Add parent directory to path for imports
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 try:
-    from backend.s3_utils import download_data
+    from backend.data_sources import load_poi_records, resolve_data_source
 except ImportError:  # pragma: no cover - supports direct execution from backend/
-    from s3_utils import download_data
+    from data_sources import load_poi_records, resolve_data_source  # type: ignore
 
 load_dotenv()
 
@@ -30,7 +30,7 @@ NEO4J_URI = os.getenv('NEO4J_URI', 'bolt://localhost:7687')
 NEO4J_USER = os.getenv('NEO4J_USER', 'neo4j')
 NEO4J_PASSWORD = os.getenv('NEO4J_PASSWORD', 'password')
 
-# S3 path where POI data lives
+# S3 path where POI data lives (used when DATA_SOURCE=s3|auto)
 POI_S3_PATH = "raw/crime/gainesville_pois.json"
 
 
@@ -225,22 +225,20 @@ if __name__ == "__main__":
     print("=" * 50)
     print("POI Data ETL Loader")
     print("=" * 50)
-    
-    # Step 1: Download POI data from S3
-    print(f"\nDownloading POI data from S3: {POI_S3_PATH}")
-    poi_data = download_data(POI_S3_PATH)
-    
+
+    print(f"\nResolving POI data (DATA_SOURCE={resolve_data_source()})")
+    poi_data = load_poi_records()
+
     if poi_data is None:
-        print("ERROR: Failed to download POI data from S3.")
-        print("Make sure you have run the OSM ingestion first:")
-        print("  python -m ingestion.ingest_osm")
+        print("ERROR: Failed to load POI data.")
+        print("Try: DATA_SOURCE=api python -m backend.ingestion.ingest_osm")
+        print("Or set DATA_SOURCE=local after a local cache exists under data/local/.")
         sys.exit(1)
-    
-    print(f"Found {len(poi_data)} POIs in S3")
-    
-    # Step 2: Initialize loader and run ETL
+
+    print(f"Found {len(poi_data)} POIs")
+
     loader = POILoader(NEO4J_URI, NEO4J_USER, NEO4J_PASSWORD)
-    
+
     try:
         loader.run(poi_data, distance_threshold=200)
     except Exception as e:
@@ -248,5 +246,5 @@ if __name__ == "__main__":
         sys.exit(1)
     finally:
         loader.close()
-    
+
     print("\nDone!")
